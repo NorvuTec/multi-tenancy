@@ -9,10 +9,10 @@ use Norvutec\MultiTenancyBundle\Entity\Tenant;
 use Norvutec\MultiTenancyBundle\Exception\MultiTenancyException;
 use Norvutec\MultiTenancyBundle\Exception\TenantConnectionException;
 use Norvutec\MultiTenancyBundle\Exception\TenantNotFoundException;
+use Norvutec\MultiTenancyBundle\Console\Application as MultiTenancyConsoleApplication;
 use Norvutec\MultiTenancyBundle\Service\MultiTenancyService;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
-use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -25,6 +25,10 @@ use Symfony\Component\Routing\RouterInterface;
 /**
  * Listener for Kernel requests to change the tenant database connection
  * based on the subdomain of the request
+ *
+ * The global --tenant console option is registered early on
+ * {@see MultiTenancyConsoleApplication} (Symfony 8.2 binds command-tree input
+ * before ConsoleEvents::COMMAND). This listener only loads the tenant from input.
  *
  * @package Norvutec\MultiTenancyBundle\EventSubscriber
  */
@@ -54,19 +58,7 @@ readonly class TenantRequestListener {
      */
     #[AsEventListener(event: ConsoleEvents::COMMAND, priority: 100)]
     public function onConsoleCommand(ConsoleCommandEvent $event): void {
-        // Add --tenant to the application's global definition so it is available in ALL commands.
-        // This replicates the deprecated Bundle::registerCommands() approach.
-        // The option is added here (before Command::run() calls mergeApplicationDefinition()) so that
-        // it is merged into every command's fullDefinition and accessible via $input->getOption('tenant')
-        // inside execute().
-        $application = $event->getCommand()?->getApplication();
-        if ($application !== null && !$application->getDefinition()->hasOption('tenant')) {
-            $application->getDefinition()->addOption(
-                new InputOption('--tenant', null, InputOption::VALUE_OPTIONAL, 'The identifier of the tenant', null)
-            );
-        }
-
-        // At event-fire time, the input is already bound to the command's native definition
+        // At event-fire time, the input may already be bound to the command's native definition
         // (before mergeApplicationDefinition), so getOption() is not yet available for app-level options.
         // Use getParameterOption() to read the raw value from argv directly.
         $tenant = $event->getInput()->getParameterOption('--tenant', null);
