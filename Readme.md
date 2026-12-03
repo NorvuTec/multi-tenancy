@@ -73,3 +73,46 @@ multi_tenancy:
   tenant_migration_config: 'config/migrations/tenant.yaml' ## Migration Configuration for Tenant
 ```
 
+### Console: `--tenant` Option
+
+Since Symfony Console 8.2, `Application::resolveCommandTree()` binds argv against the
+application definition **before** `ConsoleEvents::COMMAND`. The global `--tenant` option
+must therefore be registered at Application construction time — not in an event listener.
+
+Point `bin/console` at the bundle Application:
+
+```php
+#!/usr/bin/env php
+<?php
+
+use App\Kernel;
+use Norvutec\MultiTenancyBundle\Console\Application;
+use Symfony\Component\Console\Input\ArgvInput;
+
+// ... bootstrap ...
+
+return function (array $context) {
+    $kernel = new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+
+    return new Application($kernel);
+};
+```
+
+If your project already has a custom `Application` subclass, use the trait instead:
+
+```php
+use Norvutec\MultiTenancyBundle\Console\RegistersTenantConsoleOptionTrait;
+use Symfony\Bundle\FrameworkBundle\Console\Application as BaseApplication;
+
+class Application extends BaseApplication
+{
+    use RegistersTenantConsoleOptionTrait;
+
+    public function __construct(KernelInterface $kernel)
+    {
+        parent::__construct($kernel);
+        $this->registerTenantConsoleOption();
+    }
+}
+```
+
